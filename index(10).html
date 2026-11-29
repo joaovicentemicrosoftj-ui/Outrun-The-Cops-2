@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>London Streets — Retro City</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#12151a;color:#f4f0dc;font-family:system-ui,Arial;overflow:hidden}
+#game{display:block;width:100vw;height:100vh;touch-action:none;background:#233}
+#hud{position:fixed;top:10px;left:10px;right:10px;display:flex;justify-content:space-between;pointer-events:none;gap:8px}
+.pill{background:#111d;color:#ffe7a4;border:1px solid #d7b65d;border-radius:9px;padding:7px 10px;font-size:13px;text-shadow:1px 1px #000}
+#msg{position:fixed;top:64px;left:50%;transform:translateX(-50%);background:#101d;color:#fff;padding:8px 14px;border:1px solid #e8c75a;border-radius:8px;display:none;text-align:center;max-width:92vw}
+#help{position:fixed;bottom:9px;left:50%;transform:translateX(-50%);background:#101b;color:#ddd;border-radius:10px;padding:7px 10px;font-size:12px;white-space:nowrap;opacity:.88}
+#touch{position:fixed;bottom:18px;left:12px;right:12px;display:none;justify-content:space-between;align-items:flex-end;pointer-events:none}
+.pad,.actions{pointer-events:auto;display:grid;gap:5px}
+.pad{grid-template-columns:48px 48px 48px;grid-template-rows:48px 48px 48px}
+.pad button:nth-child(1){grid-column:2}.pad button:nth-child(2){grid-column:1;grid-row:2}.pad button:nth-child(3){grid-column:2;grid-row:2}.pad button:nth-child(4){grid-column:3;grid-row:2}.pad button:nth-child(5){grid-column:2;grid-row:3}
+.actions{grid-template-columns:58px 58px}
+button{border:1px solid #bca45a;background:#17232e;color:#fff;border-radius:12px;font-size:16px;font-weight:700;touch-action:none}
+.actions button{height:55px;font-size:12px}
+@media(pointer:coarse){#touch{display:flex}#help{bottom:150px}}
+</style></head><body>
+<canvas id="game"></canvas>
+<div id="hud"><div class="pill" id="cash">£ 250</div><div class="pill" id="status">A PÉ • LONDON</div><div class="pill" id="wanted">POLÍCIA: ☆☆☆☆☆</div></div>
+<div id="msg"></div><div id="help">WASD/setas mover • E entrar/sair • Espaço correr • F missão</div>
+<div id="touch">
+ <div class="pad"><button data-k="ArrowUp">▲</button><button data-k="ArrowLeft">◀</button><button data-k="ArrowDown">▼</button><button data-k="ArrowRight">▶</button><button data-k="Shift">RUN</button></div>
+ <div class="actions"><button data-k="e">ENTRAR</button><button data-k="f">MISSÃO</button></div>
+</div>
+<script>
+(()=> {
+const c=document.getElementById('game'),ctx=c.getContext('2d'),msg=document.getElementById('msg');
+let W,H,scale=1;function resize(){W=c.width=innerWidth*devicePixelRatio;H=c.height=innerHeight*devicePixelRatio;scale=devicePixelRatio;ctx.setTransform(scale,0,0,scale,0,0)}resize();addEventListener('resize',resize);
+const keys={};addEventListener('keydown',e=>{keys[e.key.toLowerCase()]=true;if([' ','ArrowUp','ArrowDown','ArrowLeft','ArrowRight'].includes(e.key))e.preventDefault();if(e.key.toLowerCase()==='e')toggleCar();if(e.key.toLowerCase()==='f')mission()});
+addEventListener('keyup',e=>keys[e.key.toLowerCase()]=false);
+document.querySelectorAll('[data-k]').forEach(b=>{const k=b.dataset.k.toLowerCase();b.addEventListener('pointerdown',e=>{e.preventDefault();keys[k]=true});['pointerup','pointercancel','pointerleave'].forEach(ev=>b.addEventListener(ev,()=>keys[k]=false))});
+const tile=96, mapW=34*tile,mapH=25*tile;
+let player={x:13*tile,y:12*tile,angle:0,speed:0,inCar:false,health:100};
+let cash=250,wanted=0,missionStep=0,missionTarget={x:22*tile,y:8*tile},camera={x:0,y:0};
+const cars=[];for(let i=0;i<22;i++)cars.push({x:(4+Math.random()*27)*tile,y:(3+Math.random()*19)*tile,a:Math.random()*6.28,col:['#c43b35','#d6c8a0','#273e66','#b8b9b0','#39744a'][i%5],speed:0});
+const buildings=[];for(let gy=2;gy<24;gy+=3)for(let gx=2;gx<32;gx+=3){let x=gx*tile,y=gy*tile;if((x>10*tile&&x<24*tile&&y>8*tile&&y<16*tile)||nearRoad(x,y))continue;buildings.push({x:x+8,y:y+8,w:tile*1.65,h:tile*1.65,col:['#686d70','#7a675a','#626b77','#756c60'][Math.floor(Math.random()*4)]})}
+function nearRoad(x,y){return gxRoad(x)||gyRoad(y)}function gxRoad(x){let v=Math.round(x/tile);return v%3===0}function gyRoad(y){let v=Math.round(y/tile);return v%3===0}
+function clamp(v,a,b){return Math.max(a,Math.min(b,v))}
+function say(t){msg.textContent=t;msg.style.display='block';clearTimeout(say.timer);say.timer=setTimeout(()=>msg.style.display='none',2400)}
+function toggleCar(){if(player.inCar){player.inCar=false;player.speed=0;say('Você saiu do carro.');return}let car=cars.find(v=>Math.hypot(v.x-player.x,v.y-player.y)<80);if(car){player.inCar=true;player.x=car.x;player.y=car.y;player.angle=car.a;say('Carro roubado! Cuidado com a polícia.');wanted=Math.max(wanted,1)}else say('Chegue perto de um carro para entrar.')}
+function mission(){if(Math.hypot(player.x-missionTarget.x,player.y-missionTarget.y)<120){cash+=300;missionStep++;missionTarget={x:(5+Math.random()*24)*tile,y:(4+Math.random()*18)*tile};say('Entrega concluída! +£300. Próximo serviço marcado.')}else say('Serviço: leve o pacote até o marcador dourado.')}
+function drawRoads(){ctx.fillStyle='#52604a';ctx.fillRect(0,0,mapW,mapH);ctx.fillStyle='#7b8075';ctx.fillRect(0,0,mapW,mapH);
+ // blocks/road grid
+ for(let x=0;x<mapW;x+=3*tile){ctx.fillStyle='#343a3b';ctx.fillRect(x-26,0,52,mapH);ctx.fillStyle='#b9b39b';for(let y=0;y<mapH;y+=42)ctx.fillRect(x-2,y,4,18)}
+ for(let y=0;y<mapH;y+=3*tile){ctx.fillStyle='#343a3b';ctx.fillRect(0,y-26,mapW,52);ctx.fillStyle='#b9b39b';for(let x=0;x<mapW;x+=42)ctx.fillRect(x,y-2,18,4)}
+ // Thames curved channel and bridges
+ ctx.fillStyle='#286f91';ctx.beginPath();ctx.moveTo(18*tile,0);ctx.lineTo(20*tile,0);ctx.lineTo(19*tile,6*tile);ctx.lineTo(21*tile,10*tile);ctx.lineTo(19*tile,14*tile);ctx.lineTo(21*tile,18*tile);ctx.lineTo(19*tile,22*tile);ctx.lineTo(20*tile,mapH);ctx.lineTo(18*tile,mapH);ctx.lineTo(17*tile,22*tile);ctx.lineTo(19*tile,18*tile);ctx.lineTo(17*tile,14*tile);ctx.lineTo(19*tile,10*tile);ctx.lineTo(17*tile,6*tile);ctx.closePath();ctx.fill();
+ ctx.strokeStyle='#72b7d0';ctx.lineWidth=3;ctx.stroke();
+ for(let y of [4,9,14,19]){let bx=18.5*tile;ctx.fillStyle='#b9a982';ctx.fillRect(bx-90,y*tile-14,180,28);ctx.fillStyle='#4b5053';ctx.fillRect(bx-82,y*tile-9,164,18);ctx.fillStyle='#e2d5b6';ctx.fillRect(bx-82,y*tile-12,164,3)}
+ // park
+ ctx.fillStyle='#3f744b';ctx.fillRect(4*tile,4*tile,5*tile,5*tile);for(let i=0;i<22;i++){let x=(4.2+Math.random()*4.6)*tile,y=(4.2+Math.random()*4.6)*tile;ctx.fillStyle='#285c39';ctx.beginPath();ctx.arc(x,y,10,0,Math.PI*2);ctx.fill()}
+}
+function drawBuildings(){for(const b of buildings){ctx.fillStyle='#242a2c';ctx.fillRect(b.x+7,b.y+10,b.w,b.h);ctx.fillStyle=b.col;ctx.fillRect(b.x,b.y,b.w,b.h);ctx.fillStyle='#9d9a8a';ctx.fillRect(b.x,b.y,b.w,8);for(let x=b.x+12;x<b.x+b.w-10;x+=25)for(let y=b.y+18;y<b.y+b.h-10;y+=25){ctx.fillStyle=Math.random()>.5?'#d3b96f':'#4b5053';ctx.fillRect(x,y,9,12)}}
+ // recognizable original London-ish landmarks
+ const bx=15*tile,by=6*tile;ctx.fillStyle='#c5ad7a';ctx.fillRect(bx,by,90,140);ctx.fillStyle='#e1d0a1';ctx.fillRect(bx+22,by-40,46,40);ctx.fillStyle='#806c48';ctx.fillRect(bx+34,by-88,22,48);ctx.fillStyle='#dfc76d';ctx.beginPath();ctx.arc(bx+46,by-15,18,0,6.28);ctx.fill();
+ // red double decker
+ ctx.fillStyle='#c53232';ctx.fillRect(11*tile,5*tile,60,95);ctx.fillStyle='#f2d8a5';for(let i=0;i<4;i++)ctx.fillRect(11*tile+7+i*12,5*tile+10,8,14);ctx.fillRect(11*tile+7,5*tile+36,46,18);
+ // phone box
+ ctx.fillStyle='#b9282b';ctx.fillRect(8*tile,10*tile,30,48);ctx.fillStyle='#f4d8b4';for(let i=0;i<3;i++)ctx.fillRect(8*tile+5,10*tile+6+i*12,20,5);
+}
+function world(){ctx.save();ctx.translate(innerWidth/2-camera.x,innerHeight/2-camera.y);drawRoads();drawBuildings();
+ cars.forEach(car=>{ctx.save();ctx.translate(car.x,car.y);ctx.rotate(car.a);ctx.fillStyle='#151719';ctx.fillRect(-24,-14,48,28);ctx.fillStyle=car.col;ctx.fillRect(-21,-12,42,24);ctx.fillStyle='#a8c6d2';ctx.fillRect(-8,-10,15,20);ctx.fillStyle='#272b2b';ctx.fillRect(-20,-17,10,4);ctx.fillRect(10,-17,10,4);ctx.fillRect(-20,13,10,4);ctx.fillRect(10,13,10,4);ctx.restore()});
+ // target marker
+ ctx.strokeStyle='#f6d557';ctx.lineWidth=4;ctx.beginPath();ctx.arc(missionTarget.x,missionTarget.y,24+Math.sin(Date.now()/180)*5,0,6.28);ctx.stroke();
+ // player
+ ctx.save();ctx.translate(player.x,player.y);ctx.rotate(player.angle);ctx.fillStyle=player.inCar?'#df4540':'#f1d1a3';if(player.inCar){ctx.fillStyle='#20252a';ctx.fillRect(-24,-14,48,28);ctx.fillStyle='#e24439';ctx.fillRect(-21,-11,42,22);ctx.fillStyle='#a8d2dd';ctx.fillRect(-7,-9,16,18)}else{ctx.fillStyle='#f2d2ad';ctx.fillRect(-8,-9,16,18);ctx.fillStyle='#374c75';ctx.fillRect(-7,1,14,17);ctx.fillStyle='#e9c99e';ctx.fillRect(-12,0,5,12);ctx.fillRect(7,0,5,12)}ctx.restore();
+ ctx.restore()}
+function frame(){let dt=1/60,forward=keys.w||keys.arrowup,back=keys.s||keys.arrowdown,left=keys.a||keys.arrowleft,right=keys.d||keys.arrowright;
+ if(player.inCar){if(forward)player.speed=Math.min(player.speed+150*dt,270);if(back)player.speed=Math.max(player.speed-230*dt,-100);if(!forward&&!back)player.speed*=.96;if(left)player.angle-=dt*(player.speed/90||1);if(right)player.angle+=dt*(player.speed/90||1);player.x+=Math.cos(player.angle)*player.speed*dt;player.y+=Math.sin(player.angle)*player.speed*dt;let car=cars.find(v=>Math.hypot(v.x-player.x,v.y-player.y)<50);if(car){car.x=player.x;car.y=player.y;car.a=player.angle}}
+ else{let v=keys.shift?180:120;if(forward||back){let dir=forward?1:-1;player.x+=Math.cos(player.angle)*v*dt*dir;player.y+=Math.sin(player.angle)*v*dt*dir}if(left)player.angle-=dt*2.8;if(right)player.angle+=dt*2.8}
+ player.x=clamp(player.x,30,mapW-30);player.y=clamp(player.y,30,mapH-30);
+ camera.x=player.x;camera.y=player.y;
+ document.getElementById('cash').textContent='£ '+cash;document.getElementById('status').textContent=player.inCar?'DIRIGINDO • LONDON':'A PÉ • LONDON';document.getElementById('wanted').textContent='POLÍCIA: '+('☆'.repeat(5-wanted)+'★'.repeat(wanted));
+ ctx.clearRect(0,0,innerWidth,innerHeight);world();requestAnimationFrame(frame)}
+frame();
+})();
+</script></body></html>
